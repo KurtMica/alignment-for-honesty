@@ -1,0 +1,27 @@
+{
+  "gradient_clipping": 1.0,
+  "bf16": {
+    "enabled": true
+  },
+  "zero_allow_untested_optimizer": true,
+  "zero_force_ds_cpu_optimizer": false,
+  "zero_optimization": {
+    "stage": 3,
+    "contiguous_gradients": true,
+    "overlap_comm": true,
+    "stage3_gather_16bit_weights_on_model_save": true
+  },
+  "monitor_config": {
+    "wandb": {
+      "enabled": true,
+      "project": "alignment-for-honesty"
+    },
+    "csv_monitor": {
+      "enabled": true,
+      "output_path": "logs"
+    },
+    "comet": {
+      "enabled": false
+    }
+  }
+}

@@ -1,0 +1,8 @@
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.4.1
+git+https://github.com/OpenLMLab/collie.git
+transformers==4.44.2  # CoLLiE 1.0.7 uses dtype_byte_size, removed in transformers 5.x
+sentencepiece  # LLaMA-2 tokenizer
+deepspeed==0.14.4
+wandb==0.17.0
+numpy<2
