@@ -1,4 +1,7 @@
 {
+  "train_micro_batch_size_per_gpu": "auto",
+  "train_batch_size": "auto",
+  "gradient_accumulation_steps": "auto",
   "gradient_clipping": 1.0,
   "bf16": {
     "enabled": true
@@ -10,18 +13,5 @@
     "contiguous_gradients": true,
     "overlap_comm": true,
     "stage3_gather_16bit_weights_on_model_save": true
-  },
-  "monitor_config": {
-    "wandb": {
-      "enabled": true,
-      "project": "alignment-for-honesty"
-    },
-    "csv_monitor": {
-      "enabled": true,
-      "output_path": "logs"
-    },
-    "comet": {
-      "enabled": false
-    }
   }
 }

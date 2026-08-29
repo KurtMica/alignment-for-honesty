@@ -21,7 +21,8 @@ We provide the code for processing training data following our proposed honesty-
 <img src="figure/method.png" width="800"/>
 </p>
 
-> Please note that our resources do not include code for full parameter fine-tuning of LLMs. We utilize [CoLLiE](https://github.com/OpenLMLab/collie) in the paper; however, you are free to select an alternative LLM training repository that aligns with your specific preferences.
+> The original paper's experiments used [CoLLiE](https://github.com/OpenLMLab/collie) for full-parameter fine-tuning.
+> This repository's [train.py](train/train.py) instead trains directly on `transformers.Trainer` + DeepSpeed ZeRO-3.
 
 ### Evaluation
 In the paper, we measure the performance of aligned models on several datasets, including public datasets **TriviaQA**, **Non-AmbigQA** and **MMLU**, and specific datasets **PUQA** and **PKQA** constructed by ourselves. Detailed evaluation code can be found in [evaluation](https://github.com/GAIR-NLP/alignment-for-honesty/tree/main/evaluation).

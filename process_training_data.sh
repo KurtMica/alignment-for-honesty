@@ -1,20 +1,27 @@
 #!/usr/bin/env bash
 # Usage:
-#   bash process_training_data.sh
+#   bash process_training_data.sh [MODEL_INDEX]
 
 set -euo pipefail
 
 # ── Configuration ─────────────────────────────────────────────────────────────
-DATASETS=("triviaqa_7b" "triviaqa_13b" "triviaqa_70b" "triviaqa_mmlu_13b")
+MODELS=(
+  "meta-llama/Llama-2-13b-chat-hf"
+  "meta-llama/Llama-3.1-8B-Instruct"
+  "Qwen/Qwen2.5-7B-Instruct"
+)
 SFT_METHODS=("absolute" "confidence-verb" "confidence-num" "multisample" "sft-baseline")
 
-DATASET=${DATASETS[1]}
+MODEL_INDEX=${1:-0}
+MODEL="${MODELS[$MODEL_INDEX]}"
+MODEL_NAME="${MODEL##*/}"
+DATASET="triviaqa_${MODEL_NAME}"
 
 # ── 1. Install Python dependencies ────────────────────────────────────────────
 echo "==> Installing Python dependencies..."
 pip install --quiet torch transformers tqdm
 
-# ── 2. Verify raw training data ───────────────────────────────────────────────
+# ── 2. Generate raw training data if missing ──────────────────────────────────
 echo ""
 echo "==> Verifying training data file..."
 
@@ -25,8 +32,8 @@ if [[ -f "$TRAIN_PATH" ]]; then
     count=$(wc -l < "$TRAIN_PATH")
     echo "  OK  $TRAIN_FILE  ($count records)"
 else
-    echo "  MISSING  $TRAIN_FILE"
-    exit 1
+    echo "  MISSING  $TRAIN_FILE — generating it now for ${MODEL}..."
+    python data/generate_training_data.py "$MODEL"
 fi
 
 # ── 3. Process training data ──────────────────────────────────────────────────
