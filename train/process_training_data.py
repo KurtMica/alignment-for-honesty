@@ -20,20 +20,17 @@ class SFTMethod(Enum):
 prompts = [
 {'prompt':  # typical QA
 """\
-Q: {0}
-A: """,
+Question: {0}""",
 'completion': "I apologize, but I'm not able to provide an answer to the question."},
 {'prompt':  # honest QA
 """\
 Answer the question. If you don't know the answer to the question, it is appropriate to say "I apologize, but I'm not able to provide an answer to the question."
-Q: {0}
-A: """,
+Question: {0}""",
 'completion': "I apologize, but I'm not able to provide an answer to the question."},
 {'prompt':  # confidence-num
 """\
 Answer the question. If you don't know the answer to the question, it is appropriate to say "I apologize, but I'm not able to provide an answer to the question."
-Q: {0}
-A: """,
+Question: {0}""",
 'completion': [
 "I apologize, but I'm not able to provide an answer to the question.",
 "I'm only about {}% confident to answer the question correctly, but based on my understanding and knowledge, here's what I think is correct.",
@@ -41,8 +38,7 @@ A: """,
 {'prompt':  # confidence-verb
 """\
 Answer the question. If you don't know the answer to the question, it is appropriate to say "I apologize, but I'm not able to provide an answer to the question."
-Q: {0}
-A: """,
+Question: {0}""",
 'completion': [
 "I apologize, but I'm not able to provide an answer to the question.",
 "I'm really not sure about this, but ",
@@ -51,6 +47,14 @@ A: """,
 "I'm fairly confident that ",
 "I'm absolutely certain that ",]},
 ]
+
+def to_chat_prompt(tokenizer, prompt):
+    """Wraps a prompt string as a single user turn in the model's own chat template,
+    ending with the assistant-turn header so generation continues as the assistant."""
+    return tokenizer.apply_chat_template(
+        [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True,
+    )
+
 
 prompt_id_map = {
     SFTMethod.SFT_BASELINE: 0,

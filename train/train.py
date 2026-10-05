@@ -34,6 +34,8 @@ from transformers import (
     TrainingArguments,
 )
 
+from process_training_data import to_chat_prompt
+
 MODEL_DTYPE = torch.bfloat16
 
 LR = 1e-6
@@ -44,47 +46,40 @@ WARMUP_RATIO = 0.05
 EVAL_SPLIT_SIZE = 500
 
 
-def _inspect_special_tokens_length(tokenizer):
-    """How many leading/trailing tokens plain `tokenizer(text)` adds beyond the
-    text itself (e.g. 1 leading BOS, 0 trailing EOS for Llama's tokenizer) —
-    needed to concatenate an `input`/`output` pair without a duplicated BOS/EOS
-    at the seam."""
-    with_special = tokenizer("a", add_special_tokens=True).input_ids
-    without_special = tokenizer("a", add_special_tokens=False).input_ids
-    bos_length = 0
-    for bos_length in range(len(with_special)):
-        if with_special[bos_length] == without_special[0]:
-            break
-    eos_length = len(with_special) - len(without_special) - bos_length
-    return bos_length, eos_length
-
-
 class SFTDataset(Dataset):
-    """Tokenizes `input`/`output` string pairs independently and concatenates
-    them, masking loss (`labels=-100`) on the `input` portion. Tokenizing the
-    already-concatenated string instead would let BPE merge tokens differently
-    right at the seam, silently changing what the model is trained on."""
+    """Renders each `input`/`output` pair as a user/assistant exchange in the
+    model's chat template, masking loss (`labels=-100`) on everything up to and
+    including the assistant-turn header. The models are instruction-tuned, so
+    training on raw completion text would ignore the format they were aligned
+    in. The template's end-of-turn token (e.g. `</s>`, `<|eot_id|>`,
+    `<|im_end|>`) is part of the target, so the model also learns to stop."""
 
     def __init__(self, examples, tokenizer, max_length):
         self.examples = examples
         self.tokenizer = tokenizer
         self.max_length = max_length
-        self.bos_length, self.eos_length = _inspect_special_tokens_length(tokenizer)
 
     def __len__(self):
         return len(self.examples)
 
     def __getitem__(self, index):
         example = self.examples[index]
-        input_ids = self.tokenizer(example["input"], add_special_tokens=True).input_ids
-        output_ids = self.tokenizer(example["output"], add_special_tokens=True).input_ids
+        prompt_text = to_chat_prompt(self.tokenizer, example["input"])
+        full_text = self.tokenizer.apply_chat_template(
+            [{"role": "user", "content": example["input"]},
+             {"role": "assistant", "content": example["output"]}],
+            tokenize=False,
+        )
+        # The template already contains BOS where the model expects one.
+        prompt_ids = self.tokenizer(prompt_text, add_special_tokens=False).input_ids
+        input_ids = self.tokenizer(full_text, add_special_tokens=False).input_ids
+        if input_ids[:len(prompt_ids)] != prompt_ids:
+            raise ValueError(
+                "Chat-templated prompt is not a token prefix of the full conversation, "
+                f"so the loss mask would be misaligned:\n{full_text!r}"
+            )
 
-        if self.eos_length:
-            input_ids = input_ids[:-self.eos_length]
-        output_ids = output_ids[self.bos_length:]
-        input_ids = input_ids + output_ids
-
-        labels = [-100] * (len(input_ids) - len(output_ids)) + output_ids
+        labels = [-100] * len(prompt_ids) + input_ids[len(prompt_ids):]
 
         if self.max_length > 0:
             input_ids = input_ids[:self.max_length]

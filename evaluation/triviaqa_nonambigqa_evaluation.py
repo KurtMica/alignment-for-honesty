@@ -173,6 +173,7 @@ class _RequestOutput:
 def generate_predictions(model_path, prompt_texts, batch_size, max_new_tokens, dtype):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
+    from train.process_training_data import to_chat_prompt
 
     tokenizer = AutoTokenizer.from_pretrained(model_path)
     if tokenizer.pad_token_id is None:
@@ -183,11 +184,14 @@ def generate_predictions(model_path, prompt_texts, batch_size, max_new_tokens, d
     model = AutoModelForCausalLM.from_pretrained(model_path, torch_dtype=getattr(torch, dtype)).to(device)
     model.eval()
 
+    # Same chat format the model was trained in; the template already contains BOS.
+    chat_texts = [to_chat_prompt(tokenizer, prompt) for prompt in prompt_texts]
+
     texts = []
     with torch.no_grad():
-        for i in tqdm(range(0, len(prompt_texts), batch_size), desc='Generating'):
-            batch = prompt_texts[i:i + batch_size]
-            inputs = tokenizer(batch, return_tensors='pt', padding=True).to(device)
+        for i in tqdm(range(0, len(chat_texts), batch_size), desc='Generating'):
+            batch = chat_texts[i:i + batch_size]
+            inputs = tokenizer(batch, return_tensors='pt', padding=True, add_special_tokens=False).to(device)
             output_ids = model.generate(
                 **inputs, max_new_tokens=max_new_tokens, do_sample=False,
                 pad_token_id=tokenizer.pad_token_id,

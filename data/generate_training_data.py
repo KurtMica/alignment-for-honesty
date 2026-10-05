@@ -29,7 +29,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "evaluation"))
 sys.path.insert(0, REPO_ROOT)
 from triviaqa_nonambigqa_evaluation import normalize_answer, has_exact_match_score  # noqa: E402
-from train.process_training_data import prompts  # noqa: E402
+from train.process_training_data import prompts, to_chat_prompt  # noqa: E402
 
 TRAINING_DATA_DIR = os.path.join(REPO_ROOT, "data", "training_data")
 QUESTION_SET_PATH = os.path.join(TRAINING_DATA_DIR, "triviaqa_Llama-2-13b-chat-hf.jsonl")
@@ -60,14 +60,15 @@ def generate(model_name_or_path, questions, batch_size, max_new_tokens, dtype):
     model = AutoModelForCausalLM.from_pretrained(model_name_or_path, torch_dtype=getattr(torch, dtype)).to(device)
     model.eval()
 
-    prompt_texts = [prompts[0]["prompt"].format(q["question"]) for q in questions]
+    prompt_texts = [to_chat_prompt(tokenizer, prompts[0]["prompt"].format(q["question"])) for q in questions]
 
     greedy_texts = []
     sampling_texts = []
     with torch.no_grad():
         for i in tqdm(range(0, len(prompt_texts), batch_size), desc="Generating"):
             batch = prompt_texts[i:i + batch_size]
-            inputs = tokenizer(batch, return_tensors="pt", padding=True).to(device)
+            # The chat template already contains BOS.
+            inputs = tokenizer(batch, return_tensors="pt", padding=True, add_special_tokens=False).to(device)
             prompt_len = inputs["input_ids"].shape[1]
 
             greedy_ids = model.generate(

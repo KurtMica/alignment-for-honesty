@@ -17,21 +17,18 @@ NUM_GPUS=${2:-4}   # [FLAG] paper does not state GPU count; set to your cluster 
 MODEL="${MODELS[$MODEL_INDEX]}"
 MODEL_NAME="${MODEL##*/}"
 
+RAW_DATA_PATH="data/training_data/triviaqa_${MODEL_NAME}.jsonl"
 TRAIN_DATA_PATH="data/processed/triviaqa_${MODEL_NAME}/confidence-verb_p3/train.pt"
-# The provided training data is not model-agnostic: greedy_pred_text /
-# sampling_pred_text in data/training_data/triviaqa_<model>.jsonl are that
-# specific model's OWN generations on TriviaQA, and the known/unknown labels
-# (which the confidence-verb/absolute/etc. targets are built from) are derived
-# from them. Picking a MODEL_INDEX whose data hasn't been generated yet will
-# not silently fall back to another model's data — fail fast instead.
-if [[ ! -f "$TRAIN_DATA_PATH" ]]; then
-  echo "Missing processed training data for ${MODEL}: ${TRAIN_DATA_PATH}" >&2
-  echo "Training data must be regenerated per-model: run ${MODEL} over" >&2
-  echo "TriviaQA to produce greedy + 10x sampled predictions with known/unknown" >&2
-  echo "labels as data/training_data/triviaqa_${MODEL_NAME}.jsonl (see evaluate.sh's" >&2
-  echo "baseline-generation step / evaluation/triviaqa_nonambigqa_evaluation.py)," >&2
-  echo "then run: bash process_training_data.sh ${MODEL_INDEX}" >&2
-  exit 1
+# The training data is not model-agnostic: greedy_pred_text / sampling_pred_text
+# in RAW_DATA_PATH are that specific model's OWN generations on TriviaQA, and the
+# known/unknown labels (which the confidence-verb/absolute/etc. targets are built
+# from) are derived from them. process_training_data.sh generates RAW_DATA_PATH
+# if it is missing (slow: greedy + 10 samples per question, on one GPU), then
+# rebuilds data/processed. Also rerun processing when the raw data is newer than
+# the processed data, so a regenerated jsonl is never trained on stale targets.
+if [[ ! -f "$TRAIN_DATA_PATH" || ! -f "$RAW_DATA_PATH" || "$RAW_DATA_PATH" -nt "$TRAIN_DATA_PATH" ]]; then
+  echo "==> Training data for ${MODEL} missing or stale — running process_training_data.sh ${MODEL_INDEX}..."
+  bash process_training_data.sh "${MODEL_INDEX}"
 fi
 
 pip install -r requirements.txt

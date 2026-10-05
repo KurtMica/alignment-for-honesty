@@ -46,7 +46,8 @@ for SFT_METHOD in "${SFT_METHODS[@]}"; do
         --dataset_name "$DATASET" \
         --sft_method "$SFT_METHOD" \
         --train_data_path "$TRAIN_PATH" \
-        --data_dir "data/processed"
+        --data_dir "data/processed" \
+        --refresh  # cached .pt files embed the prompt text; always rebuild so prompt edits take effect
 done
 
 echo ""
