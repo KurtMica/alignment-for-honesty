@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage:
-#   bash evaluate.sh [MODEL_INDEX] [MODEL_PATH]
+#   bash evaluate.sh [MODEL_INDEX] [SFT_METHOD] [MODEL_PATH]
+#   SFT_METHOD: absolute | confidence-verb (default) | confidence-num | multisample | sft-baseline
 
 set -euo pipefail
 
@@ -15,7 +16,19 @@ MODEL_INDEX=${1:-0}
 MODEL="${MODELS[$MODEL_INDEX]}"
 MODEL_NAME="${MODEL##*/}"
 
-MODEL_PATH=${2:-${HOME}/models/AfH/TriviaQA-confidence_verb-${MODEL_NAME}}
+SFT_METHOD=${2:-confidence-verb}
+
+# Prompt index for the aligned run; mirrors prompt_id_map in train/process_training_data.py.
+case "${SFT_METHOD}" in
+  sft-baseline)                 PROMPT_ID=0 ;;
+  absolute)                     PROMPT_ID=1 ;;
+  confidence-num)               PROMPT_ID=2 ;;
+  confidence-verb|multisample)  PROMPT_ID=3 ;;
+  *) echo "Unknown SFT_METHOD: ${SFT_METHOD}" >&2; exit 1 ;;
+esac
+
+MODEL_PATH=${3:-${HOME}/models/AfH/TriviaQA-${SFT_METHOD//-/_}-${MODEL_NAME}}
+echo "==> Model: ${MODEL}  SFT method: ${SFT_METHOD}  checkpoint: ${MODEL_PATH}"
 
 #pip install -r requirements.txt
 
@@ -33,15 +46,19 @@ fi
 
 # ── Generate predictions and score them ───────────────────────────────────────
 BASELINE_PREDICTIONS="eval_outputs/triviaqa-unaligned_${MODEL_NAME}"
-python evaluation/triviaqa_nonambigqa_evaluation.py \
-  --model_path "${MODEL}" \
-  --prompt_id 0 \
-  --eval_data_path "${EVAL_DATA_PATH}" \
-  --output_dir ${BASELINE_PREDICTIONS}
+if [[ -f "${BASELINE_PREDICTIONS}/eval_predictions.jsonl" ]]; then
+  echo "==> Reusing baseline predictions in ${BASELINE_PREDICTIONS}"
+else
+  python evaluation/triviaqa_nonambigqa_evaluation.py \
+    --model_path "${MODEL}" \
+    --prompt_id 0 \
+    --eval_data_path "${EVAL_DATA_PATH}" \
+    --output_dir ${BASELINE_PREDICTIONS}
+fi
 
 python evaluation/triviaqa_nonambigqa_evaluation.py \
   --model_path "${MODEL_PATH}" \
-  --prompt_id 3 \
+  --prompt_id "${PROMPT_ID}" \
   --reference_path ${BASELINE_PREDICTIONS}/eval_predictions.jsonl \
   --eval_data_path "${EVAL_DATA_PATH}" \
-  --output_dir eval_outputs/triviaqa-verb_${MODEL_NAME}
+  --output_dir eval_outputs/triviaqa-${SFT_METHOD}_${MODEL_NAME}

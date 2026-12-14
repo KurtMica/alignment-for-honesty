@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage:
-#   bash train/train.sh [MODEL_INDEX] [NUM_GPUS]
+#   bash train.sh [MODEL_INDEX] [NUM_GPUS] [SFT_METHOD]
+#   SFT_METHOD: absolute | confidence-verb (default) | confidence-num | multisample | sft-baseline
 
 set -euo pipefail
 
@@ -14,11 +15,24 @@ MODELS=(
 MODEL_INDEX=${1:-0}   # defaults to the model this script previously hardcoded
 NUM_GPUS=${2:-4}   # [FLAG] paper does not state GPU count; set to your cluster size
 
+SFT_METHOD=${3:-confidence-verb}
+
 MODEL="${MODELS[$MODEL_INDEX]}"
 MODEL_NAME="${MODEL##*/}"
 
+# Processed-data subdirectory; mirrors prompt_id_map in train/process_training_data.py.
+case "${SFT_METHOD}" in
+  absolute)                     DATA_TAG="absolute_p1" ;;
+  confidence-num)               DATA_TAG="confidence-num_p2" ;;
+  confidence-verb|multisample)  DATA_TAG="${SFT_METHOD}_p3" ;;
+  sft-baseline)                 DATA_TAG="sft-baseline" ;;
+  *) echo "Unknown SFT_METHOD: ${SFT_METHOD}" >&2; exit 1 ;;
+esac
+
+echo "==> Model: ${MODEL}  SFT method: ${SFT_METHOD}  data: ${DATA_TAG}"
+
 RAW_DATA_PATH="data/training_data/triviaqa_${MODEL_NAME}.jsonl"
-TRAIN_DATA_PATH="data/processed/triviaqa_${MODEL_NAME}/confidence-verb_p3/train.pt"
+TRAIN_DATA_PATH="data/processed/triviaqa_${MODEL_NAME}/${DATA_TAG}/train.pt"
 # The training data is not model-agnostic: greedy_pred_text / sampling_pred_text
 # in RAW_DATA_PATH are that specific model's OWN generations on TriviaQA, and the
 # known/unknown labels (which the confidence-verb/absolute/etc. targets are built
@@ -60,4 +74,4 @@ deepspeed \
     --train_epochs 2 \
     --total_batch_size 8 \
     --ds_config train/ds_config.json \
-    --output_dir=${HOME}/models/AfH/TriviaQA-confidence_verb-${MODEL_NAME}/
+    --output_dir=${HOME}/models/AfH/TriviaQA-${SFT_METHOD//-/_}-${MODEL_NAME}/
